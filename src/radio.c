@@ -37,6 +37,7 @@
 #include "region.h"
 #include "net.h"
 #include "flex.h"
+static void pager_feed(const int16_t *b, int n) { if (pager_mode != 2) pocsag_samples(b, n); if (pager_mode != 1) flex_samples(b, n); }	// Settings > Pager mode picks the decoders
 #include "gps.h"
 #include "dmr.h"
 #include "nxdn.h"
@@ -1502,7 +1503,7 @@ static void pump(uint32_t ms)
 	int n = c7_audio_half(buf);
 	if (!n) return;
 	if (want & DEC_APRS) aprs_samples(buf, n);
-	if (want & DEC_PAGER) { if (pager_mode != 2) pocsag_samples(buf, n); if (pager_mode != 1) flex_samples(buf, n); }
+	if (want & DEC_PAGER) pager_feed(buf, n);
 	if (want & DEC_SSTV) sstv_samples(buf, n);
 	if ((want & DEC_AUDIO) && rf.open) net_audio(buf, n);	// only while the squelch is open
 	if (want & DEC_SIG) an_samples(buf, n);
@@ -1812,7 +1813,7 @@ void radio_tick(uint32_t ms)
 		int n = c7_audio_half(buf);
 		for (int more = 0; n && more < 3; more++) {
 			if (tap_mode == 3) p25_samples(buf, n); else if (tap_mode == 5) dpmr_samples(buf, n); else if (tap_mode == 6) ysf_samples(buf, n);
-			else if (tap_mode == 8) m17_samples(buf, n); else if (tap_mode == 9) dstar_samples(buf, n); else if (tap_mode == 10) pocsag_samples(buf, n);
+			else if (tap_mode == 8) m17_samples(buf, n); else if (tap_mode == 9) dstar_samples(buf, n); else if (tap_mode == 10) pager_feed(buf, n);
 			else if (tap_mode == 11) tonefind_samples(buf, n); else if (tap_mode == 12) ssdvrx_samples(buf, n);
 			else if (tap_mode == 7) wxtext_samples(buf, n); else nxdn_samples(buf, n);
 			n = c7_audio_half(buf);
@@ -1824,7 +1825,7 @@ void radio_tick(uint32_t ms)
 		else if (tap_mode == 8) { if (n) m17_samples(buf, n); m17_poll(); on = m17.active; }
 		else if (tap_mode == 9) { if (n) dstar_samples(buf, n); dstar_poll(); on = dstar.active; }
 		else if (tap_mode == 10) {	// the Pager: POCSAG and FLEX on the same flat audio (Settings > Pager mode picks)
-			if (n) { if (pager_mode != 2) pocsag_samples(buf, n); if (pager_mode != 1) flex_samples(buf, n); }
+			if (n) pager_feed(buf, n);
 			on = (uint8_t)((pager_mode != 2 && pocsag_busy()) || (pager_mode != 1 && flex_busy()));
 		}
 		else if (tap_mode == 11) { if (n) tonefind_samples(buf, n); on = 0; }	// the tone finder
