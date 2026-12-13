@@ -5,6 +5,13 @@
 
 static int light_home; static void home_live(void); static void ched_draw(void);
 
+// Quick settings: the Settings page grp_rows[QGRP] on its own (GPS, cable, power, width, backlight, auto off, brightness)
+static void quick_open(void)
+{
+	if (set_grp != QGRP) { quick_g = set_grp; quick_i = set_i; quick_t = set_top; }
+	screen = S_SETTINGS; set_grp = QGRP; set_par = -1; set_i = set_top = 0; settings_draw();
+}
+
 // ---- key actions (Settings > Keys): what SK1, and SK1 / SK2 / P1 / P2 held, do ----
 static void key_action(int a)
 {
@@ -29,6 +36,7 @@ static void key_action(int a)
 	case 13: open_app(A_GPS); return;
 	case 14: open_app(A_WEATHER); return;
 	case 15: open_app(A_FIND); return;
+	case 16: quick_open(); return;
 	}
 }
 static int pend_key, pend_fired, k11_bypass;

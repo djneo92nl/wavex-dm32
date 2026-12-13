@@ -61,6 +61,8 @@ enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
        A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
+#define QGRP 11	// the Quick settings page (opened by a key action; Back goes home)
+static int quick_g, quick_i, quick_t;
 static int set_par = -1, set_par_i, set_par_top;	// 1.2.1: a page opened from a row of a group (CTCSS, DCS): where to go back to
 static int screen, app_i, set_i, set_top, app_id = A_NONE, tool_i, page_last = -1;
 static uint32_t toast_ms, sw_ms, sw_run, idle_key_ms;
@@ -172,7 +174,7 @@ static const char *const v_sleep[] = { "Off", "15 min", "30 min", "1 hour", "2 h
 static const char *const v_track[] = { "Off", "Every 10 s", "Every 30 s", "Every 1 min", "Every 5 min" };
 static const char *const v_satalarm[] = { "Off", "5 min before", "10 min before" };
 static const char *const v_keyact[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
-	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel" };
+	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel", "Quick settings" };
 static const uint32_t callch_hz[] = { 441000000, 446075000, 446500000, 433450000 };
 static const char *const v_apo[] = { "Off", "30 min", "1 h", "2 h", "4 h" };
 // Time zones by name, with daylight saving worked out from the date (US and European rules)
@@ -323,11 +325,11 @@ static setting_t settings[NSET] = {
 	[SET_TRACK] = { "GPS track", IC_GPS, C_BLUE, 5, v_track, 0 },
 	[SET_SATALARM] = { "Pass alarm", IC_SAT, C_ORANGE, 3, v_satalarm, 0 },
 	[SET_TALIAS] = { "Send alias", IC_CONTACTS, C_GREEN, 2, v_onoff, 0 },
-	[SET_SK1K] = { "SK1 key", IC_RADIO, C_BLUE, 16, v_keyact, 0 },
-	[SET_SK1L] = { "SK1 hold", IC_RADIO, C_TEAL, 16, v_keyact, 0 },
-	[SET_SK2L] = { "SK2 hold", IC_RADIO, C_TEAL, 16, v_keyact, 0 },
-	[SET_P1L] = { "P1 hold", IC_RADIO, C_PURPLE, 16, v_keyact, 0 },
-	[SET_P2L] = { "P2 hold", IC_RADIO, C_PURPLE, 16, v_keyact, 0 },
+	[SET_SK1K] = { "SK1 key", IC_RADIO, C_BLUE, 17, v_keyact, 0 },
+	[SET_SK1L] = { "SK1 hold", IC_RADIO, C_TEAL, 17, v_keyact, 0 },
+	[SET_SK2L] = { "SK2 hold", IC_RADIO, C_TEAL, 17, v_keyact, 16 },
+	[SET_P1L] = { "P1 hold", IC_RADIO, C_PURPLE, 17, v_keyact, 0 },
+	[SET_P2L] = { "P2 hold", IC_RADIO, C_PURPLE, 17, v_keyact, 0 },
 	[SET_TRIM] = { "Freq trim", IC_SCOPE, C_TEAL, 11, v_trim, 0 },
 	[SET_SHAREPOS] = { "Share GPS", IC_GPS, C_GREEN, 2, v_onoff, 0 },
 	[SET_WIDERX] = { "Wide receive", IC_SCOPE, C_PURPLE, 2, v_onoff, 0 },
@@ -3859,7 +3861,7 @@ static void app_key(int k)
 
 // Settings come in groups: the first page lists them (Channel, FM, DMR ...), OK opens one
 static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Display & sound", "Lock & power", "Scan & more", "Keys", "Zones & region", "About",
-	"CTCSS", "DCS" };	// 1.2.1: the last two are pages opened from the FM group, not groups of the first page
+	"CTCSS", "DCS", "Quick settings" };	// 1.2.1: the last two are pages opened from the FM group, not groups of the first page
 static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_ZONES, IC_RADIO };
 static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_TEAL, C_GRAY };
 static const int8_t grp_rows[][18] = {
@@ -3878,6 +3880,7 @@ static const int8_t grp_rows[][18] = {
 	{ -1 },
 	{ SET_RTONE, SET_TONE, -1 },		// [NGRP]: the CTCSS page
 	{ SET_RDCS, SET_DCS, -1 },		// [NGRP + 1]: the DCS page
+	{ SET_GPS, SET_PORT, SET_POWER, SET_BW, SET_LIGHT, SET_APO, SET_BRIGHT, -1 },	// [QGRP]: quick settings
 };
 #define NGRP 9
 // set_grp -1: the group list; else the open group (set_grp_i: where the list was)
@@ -4005,7 +4008,7 @@ static void settings_draw(void)
 {
 	app_title(set_grp < 0 ? "Settings" : grp_name[set_grp]);
 	settings_rows();
-	if (set_grp >= NGRP && !radio_is_vfo()) {	// 1.2.1: these two pages set the VFO; on a channel, say so
+	if ((set_grp == NGRP || set_grp == NGRP + 1) && !radio_is_vfo()) {	// 1.2.1: these two pages set the VFO; on a channel, say so
 		gfx_text_c(&f_tiny, SAFE_W / 2, GRP_Y + 2 * ROW_H + 14, "This sets the VFO.", C_DIM, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, GRP_Y + 2 * ROW_H + 30, "A channel keeps its own tone or code.", C_DIM, C_BG);
 	}
@@ -4016,6 +4019,7 @@ static void settings_key(int k)
 {
 	int old = set_i, n = set_n();
 	if (k == K_BACK) {
+		if (set_grp == QGRP) { set_grp = quick_g; set_i = quick_i; set_top = quick_t; screen = S_HOME; home_draw(); return; }
 		if (set_par >= 0) { set_grp = set_par; set_i = set_par_i; set_top = set_par_top; set_par = -1; settings_draw(); return; }
 		if (set_grp >= 0) { set_i = set_grp; set_top = set_grp_i; set_grp = -1; settings_draw(); return; }
 		screen = S_APPS; apps_draw(); return;
