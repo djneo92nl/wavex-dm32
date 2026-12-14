@@ -238,6 +238,7 @@ static const int32_t offs_hz[] = { 0, 600000, -600000, 5000000, -5000000, 760000
 #define OFFS_CUSTOM 13
 static int32_t custom_offs(void) { int32_t v; memcpy(&v, &saved.x[126], 4); return v == -1 ? 0 : v; }	// 1.1: a typed offset (x[126..129])
 static uint32_t custom_tg(void) { uint32_t v; memcpy(&v, &saved.x[130], 4); return v == 0xFFFFFFFFu ? 0 : v; }	// 1.1: a typed talk group (x[130..133])
+static uint32_t ne_seed;		// Quick settings: the first digit typed on the channel's Talk group row
 static int nument_want;		// 1.1: open the number entry (1 offset, 2 talk group) on the next tick
 static const char *const v_tot[] = { "Off", "30 s", "1 min", "2 min", "3 min", "5 min" };
 static const uint16_t tot_s[] = { 0, 30, 60, 120, 180, 300 };
@@ -4033,7 +4034,8 @@ static void set_hint(void)	// the keys, under the rows (1.5: the Time zone row's
 #ifdef WAVEX_VOX
 	if (vox_row_on()) { vox_meter_draw(1); return; }
 #endif
-	const char *h = set_grp < 0 ? "DM-32  WaveX " VERSION : set_i < set_n() && set_id(set_i) == SET_TZ ? "OK P2: next   P1: back   #: UTC offset" :
+	const char *h = set_grp < 0 ? "DM-32  WaveX " VERSION : set_grp == QGRP && set_i < set_n() && set_id(set_i) == QV_TG ? "P1 P2: list   0-9: type one   #: reset" :
+		set_i < set_n() && set_id(set_i) == SET_TZ ? "OK P2: next   P1: back   #: UTC offset" :
 		set_i < set_n() && set_id(set_i) == SET_APRSF ? "OK P2: next   P1: back   #: type one" :
 		set_i < set_n() && set_id(set_i) == SET_TRIM ? "P2: +0.1 ppm   P1: -0.1 ppm   #: 0" : "OK P2: next   P1: back one   #: off";
 	gfx_text_box(&f_tiny, 0, GRP_Y + ROWS * ROW_H + 4, SAFE_W, 18, (SAFE_W - gfx_text_w(&f_tiny, h)) / 2, 2, h, C_DIM, C_BG);
@@ -4068,6 +4070,7 @@ static void settings_key(int k)
 	}
 	if (k == K_DOWN) set_i = (set_i + 1) % n;
 	else if (k == K_UP) set_i = (set_i + n - 1) % n;
+	else if (set_grp == QGRP && k >= K_0 && k <= K_9 && set_i < n && set_id(set_i) == QV_TG) { ne_seed = (uint32_t)(k - K_0); nument_want = 5; }	// type any talk group on this channel
 	else if (set_grp < 0) {
 		if (k != K_OK) return;
 		if (grp_rows[set_i][0] < 0) { screen = S_ABOUT; ui_redraw(); return; }	// About

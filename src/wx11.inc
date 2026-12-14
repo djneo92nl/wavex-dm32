@@ -529,6 +529,7 @@ static void nument_open(int kind)
 	if (kind == 1) { int32_t o = custom_offs(); ne_neg = o < 0; ne_val = (uint32_t)(o < 0 ? -o : o) / 1000; }
 	else if (kind == 3) { int m = tz_custom(); ne_neg = m < 0; if (m < 0) m = -m; ne_val = (uint32_t)(m / 60 * 100 + m % 60); }
 	else if (kind == 4) { uint32_t k = aprs_custom_khz(); ne_val = k ? k : radio_aprs_hz() / 1000; ne_nd = 6; ne_fresh = 1; }	// the one in use to start
+	else if (kind == 5) ne_val = ne_seed;	// Quick settings: a talk group for this channel, for now
 	else ne_val = custom_tg();
 	screen = S_APP; app_id = A_NUMENT; nument_draw();
 }
@@ -564,6 +565,7 @@ static void nument_key(int k)
 				if (gps.tod_ok) local_time();
 				region_update(); status_bar();	// 1.5: the new time at once
 			}
+			else if (ne_kind == 5) { if (!ne_val) return; radio_quick_set(ne_val, rv.ts, rv.cc); nument_want = 0; toast("Talk group on this channel"); }
 			else if (ne_val) { memcpy(&saved.x[130], &ne_val, 4); settings_dirty(); settings_apply(SET_TG); nument_want = 0; toast("Talk group saved"); }
 		}
 		screen = S_SETTINGS; settings_draw();
