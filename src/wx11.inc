@@ -8,8 +8,14 @@ static int light_home; static void home_live(void); static void ched_draw(void);
 // Quick settings: the Settings page grp_rows[QGRP] on its own (GPS, cable, power, width, backlight, auto off, brightness)
 static void quick_open(void)
 {
-	if (set_grp != QGRP) { quick_g = set_grp; quick_i = set_i; quick_t = set_top; }
-	screen = S_SETTINGS; set_grp = QGRP; set_par = -1; set_i = set_top = 0; settings_draw();
+	if (set_grp != QGRP && set_grp != QGRP2) { quick_g = set_grp; quick_i = set_i; quick_t = set_top; }
+	// what this channel's mode has first (DMR: talk group, timeslot, colour code; a split FM channel: the repeater),
+	// then "More settings" (GPS, cable ...). Nothing for the mode: the general page at once
+	int v = radio_is_vfo(); quick_n = 0;
+	if (rv.mode == 1) { quick_rows[quick_n++] = v ? SET_TG : QV_TG; quick_rows[quick_n++] = v ? SET_TS : QV_TS; quick_rows[quick_n++] = v ? SET_CC : QV_CC; }
+	else if (rv.mode == 0 && (radio_repeater_mode_get() || radio_tx_hz() != rv.hz)) quick_rows[quick_n++] = QV_RPT;
+	if (quick_n) quick_rows[quick_n++] = QV_MORE;
+	screen = S_SETTINGS; set_grp = quick_n ? QGRP : QGRP2; set_par = -1; set_i = set_top = 0; settings_draw();
 }
 
 // ---- key actions (Settings > Keys): what SK1, and SK1 / SK2 / P1 / P2 held, do ----

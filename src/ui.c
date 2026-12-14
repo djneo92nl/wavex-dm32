@@ -61,8 +61,10 @@ enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
        A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
-#define QGRP 11	// the Quick settings page (opened by a key action; Back goes home)
-static int quick_g, quick_i, quick_t;
+#define QGRP 11		// the Quick settings page (opened by a key action; Back goes home): the rows of this channel's mode
+#define QGRP2 12	// its "More settings" page: GPS, cable, power ... (the same for every mode)
+enum { QV_TG = 200, QV_TS, QV_CC, QV_RPT, QV_MORE };	// rows that are not Settings rows (a channel's own talk group ...)
+static int quick_g, quick_i, quick_t, quick_mi, quick_mt, quick_rows[8], quick_n;
 static int set_par = -1, set_par_i, set_par_top;	// 1.2.1: a page opened from a row of a group (CTCSS, DCS): where to go back to
 static int screen, app_i, set_i, set_top, app_id = A_NONE, tool_i, page_last = -1;
 static uint32_t toast_ms, sw_ms, sw_run, idle_key_ms;
@@ -3861,7 +3863,7 @@ static void app_key(int k)
 
 // Settings come in groups: the first page lists them (Channel, FM, DMR ...), OK opens one
 static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Display & sound", "Lock & power", "Scan & more", "Keys", "Zones & region", "About",
-	"CTCSS", "DCS", "Quick settings" };	// 1.2.1: the last two are pages opened from the FM group, not groups of the first page
+	"CTCSS", "DCS", "Quick settings", "More settings" };	// 1.2.1: the last two are pages opened from the FM group, not groups of the first page
 static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_ZONES, IC_RADIO };
 static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_TEAL, C_GRAY };
 static const int8_t grp_rows[][18] = {
@@ -3880,18 +3882,57 @@ static const int8_t grp_rows[][18] = {
 	{ -1 },
 	{ SET_RTONE, SET_TONE, -1 },		// [NGRP]: the CTCSS page
 	{ SET_RDCS, SET_DCS, -1 },		// [NGRP + 1]: the DCS page
-	{ SET_GPS, SET_PORT, SET_POWER, SET_BW, SET_LIGHT, SET_APO, SET_BRIGHT, -1 },	// [QGRP]: quick settings
+	{ -1 },		// [QGRP]: quick settings (quick_rows: built when it opens)
+	{ SET_GPS, SET_PORT, SET_POWER, SET_BW, SET_LIGHT, SET_APO, SET_BRIGHT, -1 },	// [QGRP2]: more settings
 };
 #define NGRP 9
 // set_grp -1: the group list; else the open group (set_grp_i: where the list was)
-static int set_n(void) { if (set_grp < 0) return NGRP; int n = 0; while (grp_rows[set_grp][n] >= 0) n++; return n; }
-static int set_id(int i) { return grp_rows[set_grp][i]; }	// the setting on row i of the open group
+static int set_n(void) { if (set_grp < 0) return NGRP; if (set_grp == QGRP) return quick_n; int n = 0; while (grp_rows[set_grp][n] >= 0) n++; return n; }
+static int set_id(int i) { return set_grp == QGRP ? quick_rows[i] : grp_rows[set_grp][i]; }	// the setting on row i of the open group
+// Quick settings rows of the channel you are on (a change counts for this channel until you leave it; the VFO's own
+// Settings rows are used there). rv holds what the channel has now
+static const char *qv_text(int id, const char **val, int *icon, color_t *col)
+{
+	static char b[12], *p;
+	static const char *const rpt[] = { "Normal", "Reverse", "Talkaround" };
+	*icon = IC_RADIO; *col = C_BLUE; p = b; *val = b; b[0] = 0;
+	switch (id) {
+	case QV_TG: *icon = IC_CONTACTS; *col = C_PURPLE; put_u(b, radio_quick_tg(), 1, ' '); return "Talk group";
+	case QV_TS: put_s(b, rv.ts == 2 ? "TS 2" : "TS 1"); return "Timeslot";
+	case QV_CC: *col = C_TEAL; put_u(b, rv.cc, 1, ' '); return "Color code";
+	case QV_RPT: *col = C_ORANGE; *val = rpt[radio_repeater_mode_get() % 3]; return "Repeater";
+	}
+	(void)p; *icon = IC_TOOLS; *col = C_GRAY; return "More settings";
+}
+static void set_row(int i);
+static void qv_key(int id, int k)	// P1 / P2 / OK change it, # puts the channel back as its record says
+{
+	int dir = k == K_P1 ? -1 : 1;
+	switch (id) {
+	case QV_TG: case QV_TS: case QV_CC: {
+		uint32_t tg = radio_quick_tg(); int ts = rv.ts, cc = rv.cc;
+		if (k == K_HASH) { radio_quick_clear(); break; }
+		if (id == QV_TG) {
+			int j = -1; for (int n = 0; n < TG_CUSTOM; n++) if (tg_ids[n] == tg) j = n;
+			j = j < 0 ? (dir > 0 ? 0 : TG_CUSTOM - 1) : (j + dir + TG_CUSTOM) % TG_CUSTOM;
+			tg = tg_ids[j];
+		} else if (id == QV_TS) ts = ts == 2 ? 1 : 2;
+		else cc = (cc + dir + 16) % 16;
+		radio_quick_set(tg, ts, cc); break; }
+	case QV_RPT: radio_repeater_mode(k == K_HASH ? 0 : (radio_repeater_mode_get() + dir + 3) % 3); break;
+	default:	// More settings
+		if (k == K_HASH) return;
+		quick_mi = set_i; quick_mt = set_top; set_grp = QGRP2; set_i = set_top = 0; settings_draw(); return;
+	}
+	set_row(set_i);
+}
 // What row i of the open page shows: its name, its value ("" on the first page), its icon and colour
 static const char *set_text(int i, const char **val, int *icon, color_t *col)
 {
 	static char tzs[12], rs[10], trs[12];
 	*val = "";
 	if (set_grp < 0) { *icon = grp_icon[i]; *col = grp_color[i]; return grp_name[i]; }
+	if (set_id(i) >= QV_TG) return qv_text(set_id(i), val, icon, col);
 	const setting_t *st = &settings[set_id(i)];
 	*icon = st->icon; *col = st->color;
 	if (set_id(i) == SET_TZ && st->v == TZ_CUSTOM) { put_utc_off(tzs, tz_custom()); *val = tz_custom() ? tzs + 3 : tzs; }	// 1.3: the offset itself ("+5:45")
@@ -4006,7 +4047,7 @@ static void settings_rows(void)
 }
 static void settings_draw(void)
 {
-	app_title(set_grp < 0 ? "Settings" : grp_name[set_grp]);
+	app_title(set_grp < 0 ? "Settings" : grp_name[set_grp == QGRP2 && !quick_n ? QGRP : set_grp]);
 	settings_rows();
 	if ((set_grp == NGRP || set_grp == NGRP + 1) && !radio_is_vfo()) {	// 1.2.1: these two pages set the VFO; on a channel, say so
 		gfx_text_c(&f_tiny, SAFE_W / 2, GRP_Y + 2 * ROW_H + 14, "This sets the VFO.", C_DIM, C_BG);
@@ -4019,7 +4060,8 @@ static void settings_key(int k)
 {
 	int old = set_i, n = set_n();
 	if (k == K_BACK) {
-		if (set_grp == QGRP) { set_grp = quick_g; set_i = quick_i; set_top = quick_t; screen = S_HOME; home_draw(); return; }
+		if (set_grp == QGRP2 && quick_n) { set_grp = QGRP; set_i = quick_mi; set_top = quick_mt; settings_draw(); return; }
+		if (set_grp == QGRP || set_grp == QGRP2) { set_grp = quick_g; set_i = quick_i; set_top = quick_t; screen = S_HOME; home_draw(); return; }
 		if (set_par >= 0) { set_grp = set_par; set_i = set_par_i; set_top = set_par_top; set_par = -1; settings_draw(); return; }
 		if (set_grp >= 0) { set_i = set_grp; set_top = set_grp_i; set_grp = -1; settings_draw(); return; }
 		screen = S_APPS; apps_draw(); return;
@@ -4032,6 +4074,7 @@ static void settings_key(int k)
 		set_grp_i = set_top; set_grp = set_i; set_i = set_top = 0; settings_draw(); return;
 	} else if (k == K_P2 || k == K_P1 || k == K_OK || k == K_HASH) {
 		int id = set_id(set_i);
+		if (id >= QV_TG) { qv_key(id, k); return; }
 		setting_t *s = &settings[id];
 		if (id == SET_CTCSSM || id == SET_DCSM) {	// 1.2.1: its own page (Receive, Transmit); # here turns both off
 			int rx = id == SET_CTCSSM ? SET_RTONE : SET_RDCS, tx = id == SET_CTCSSM ? SET_TONE : SET_DCS;

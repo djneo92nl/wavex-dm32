@@ -161,6 +161,10 @@ const char *radio_beacon_last(uint32_t *try_s, uint32_t *ok_s, int *by_dmr);	// 
 
 // DMR on the VFO, and your ID
 void radio_set_dmr(int on, int cc, int ts, uint32_t tg);
+void radio_quick_set(uint32_t tg, int ts, int cc);	// Quick settings: the channel you are on, for now (not saved; the VFO has its own)
+void radio_quick_clear(void);			// back to what the channel says
+int radio_quick_active(void);
+uint32_t radio_quick_tg(void);
 uint32_t radio_dmr_id(void);
 
 extern uint8_t dsp_load;		// % of the time in the NXDN / P25 demodulator and vocoder
